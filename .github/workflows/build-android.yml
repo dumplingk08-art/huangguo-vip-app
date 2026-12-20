@@ -1,0 +1,52 @@
+name: Build Android APK
+'on':
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: wlx219/huangguo-vip-app
+          ref: fe6bdbcfbf697fc26fd8bd4a7c38fe8e4ba74f3b
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.29.3'
+      - name: Create a clean Android project
+        run: |
+          set -euo pipefail
+          flutter config --no-analytics --jdk-dir "$JAVA_HOME"
+          flutter create --no-pub --platforms=android --org com.huangguo --project-name huangguo_vip mobile
+          cp source/pubspec.yaml source/pubspec.lock mobile/
+          cp -R source/lib/. mobile/lib/
+          manifest=mobile/android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' "$manifest"
+          grep -F 'android.permission.INTERNET' "$manifest"
+      - name: Build universal APK with the Flutter template test signature
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --release --no-pub
+          test -s build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
